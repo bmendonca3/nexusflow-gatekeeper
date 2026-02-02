@@ -44,14 +44,14 @@ export function incrementClock(clock: VectorClock, clientId: string): VectorCloc
 export function mergeClocks(local: VectorClock, remote: VectorClock): VectorClock {
   const merged = { ...local };
 
-  // Get all client IDs from both clocks
-  const clientIds = new Set([...Object.keys(local), ...Object.keys(remote)]);
-
-  clientIds.forEach((clientId) => {
-    const localCounter = local[clientId] || 0;
+  for (const clientId in remote) {
     const remoteCounter = remote[clientId] || 0;
-    merged[clientId] = Math.max(localCounter, remoteCounter);
-  });
+    const localCounter = merged[clientId];
+
+    if (localCounter === undefined || remoteCounter > localCounter) {
+      merged[clientId] = remoteCounter;
+    }
+  }
 
   return merged;
 }
