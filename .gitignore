@@ -3,6 +3,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-server/
 build/
 *.tsbuildinfo
 
@@ -27,6 +28,12 @@ test-results/
 playwright-report/
 coverage/
 .nyc_output/
+test-screenshots/
+twitter-screenshots/
+.vision-screenshots/
+*.png
+*.webm
+*.mp4
 
 # Logs
 *.log
@@ -48,3 +55,4 @@ temp/
 *.pem
 .vercel
 .netlify
+*.patch

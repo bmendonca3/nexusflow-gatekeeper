@@ -1,6 +1,4 @@
-import { test, expect, chromium, Page } from '@playwright/test';
-import path from 'path';
-import fs from 'fs';
+import { test, expect, chromium } from '@playwright/test';
 
 /**
  * NexusFlow Gatekeeper - Visual Sync Verification Test
@@ -13,8 +11,8 @@ import fs from 'fs';
  * the UI state changes correctly.
  */
 
-// Helper to create isolated ShadowUser for single process execution
-async function createShadowUser() {
+// Helper to create paired pages for single-process BroadcastChannel tests.
+async function createPairedPages() {
   const browser = await chromium.launch({ headless: true });
 
   // Create a single context but with two pages (tabs) for BroadcastChannel sync
@@ -25,9 +23,6 @@ async function createShadowUser() {
 
   const page1 = await context.newPage(); // Commander
   const page2 = await context.newPage(); // Observer
-
-  page1.on('console', (msg) => console.log(`[Commander] ${msg.text()}`));
-  page2.on('console', (msg) => console.log(`[Observer] ${msg.text()}`));
 
   return {
     browser,
@@ -44,13 +39,13 @@ async function createShadowUser() {
 }
 
 test.describe('NexusFlow Dashboard Visual Sync', () => {
-  // NOTE: Each test creates and cleans up its own ShadowUser to avoid race conditions
-  // Previously, a shared shadowUser instance caused cleanup to run while subsequent tests
+  // NOTE: Each test creates and cleans up its own browser context to avoid race conditions.
+  // Previously, a shared instance caused cleanup to run while subsequent tests
   // were still using the pages.
 
   test('Commander changes Robot-Alpha to Emergency, Observer sees within 500ms', async () => {
-    const shadowUser = await createShadowUser();
-    const { commanderPage, observerPage } = shadowUser;
+    const pairedPages = await createPairedPages();
+    const { commanderPage, observerPage } = pairedPages;
 
     try {
       // Step 1: Navigate both pages to the dashboard
@@ -95,36 +90,19 @@ test.describe('NexusFlow Dashboard Visual Sync', () => {
       });
       expect(finalObserverState).toBe('emergency');
 
-      // Step 6: Take screenshots for MCP Vision analysis
-      const screenshotDir = path.join(process.cwd(), 'test-screenshots');
-      if (!fs.existsSync(screenshotDir)) {
-        fs.mkdirSync(screenshotDir, { recursive: true });
-      }
-
-      const timestamp = Date.now();
-      await commanderPage.screenshot({
-        path: path.join(screenshotDir, `commander-emergency-${timestamp}.png`),
-        fullPage: true,
-      });
-      await observerPage.screenshot({
-        path: path.join(screenshotDir, `observer-emergency-${timestamp}.png`),
-        fullPage: true,
-      });
-
-      // Step 7: Verify DOM element has emergency class
+      // Step 6: Verify DOM element has emergency class
       const emergencyNode = observerPage.locator('.robotic-node.emergency');
       await expect(emergencyNode).toBeVisible({ timeout: 1000 });
 
       console.log('[Test] Visual sync verified - Observer sees EMERGENCY state');
-      console.log(`[Test] Screenshots saved to ${screenshotDir}`);
     } finally {
-      await shadowUser.cleanup();
+      await pairedPages.cleanup();
     }
   });
 
   test('Robot-Alpha animation is visible to both contexts', async () => {
-    const shadowUser = await createShadowUser();
-    const { commanderPage, observerPage } = shadowUser;
+    const pairedPages = await createPairedPages();
+    const { commanderPage, observerPage } = pairedPages;
 
     try {
       await Promise.all([
@@ -144,13 +122,13 @@ test.describe('NexusFlow Dashboard Visual Sync', () => {
 
       console.log('[Test] Animation verified in both Commander and Observer contexts');
     } finally {
-      await shadowUser.cleanup();
+      await pairedPages.cleanup();
     }
   });
 
   test('State can be reverted to normal', async () => {
-    const shadowUser = await createShadowUser();
-    const { commanderPage, observerPage } = shadowUser;
+    const pairedPages = await createPairedPages();
+    const { commanderPage, observerPage } = pairedPages;
 
     try {
       await Promise.all([
@@ -182,63 +160,7 @@ test.describe('NexusFlow Dashboard Visual Sync', () => {
 
       console.log('[Test] State reversion verified - both contexts sync correctly');
     } finally {
-      await shadowUser.cleanup();
+      await pairedPages.cleanup();
     }
   });
 });
-
-/**
- * Vision Assertion helper for MCP analysis
- * This function prepares screenshots for MiniMax understand_image MCP
- *
- * Usage with MiniMax-Coding MCP:
- * 1. Call verifyVisualSyncWithMCP() to capture synchronized screenshots
- * 2. Pass screenshot paths to understand_image MCP tool
- * 3. MCP will analyze and describe differences in robotic node positions
- */
-export async function verifyVisualSyncWithMCP(
-  pageA: Page,
-  pageB: Page,
-  expectedState: 'normal' | 'warning' | 'emergency'
-): Promise<{ commanderPath: string; observerPath: string; analysis: string }> {
-  const screenshotDir = path.join(process.cwd(), '.vision-screenshots');
-  if (!fs.existsSync(screenshotDir)) {
-    fs.mkdirSync(screenshotDir, { recursive: true });
-  }
-
-  const timestamp = Date.now();
-
-  const [commanderPathBuffer, observerPathBuffer] = await Promise.all([
-    pageA.screenshot({
-      path: path.join(screenshotDir, `commander-${expectedState}-${timestamp}.png`),
-      fullPage: true,
-      animations: 'disabled',
-    }),
-    pageB.screenshot({
-      path: path.join(screenshotDir, `observer-${expectedState}-${timestamp}.png`),
-      fullPage: true,
-      animations: 'disabled',
-    }),
-  ]);
-
-  const commanderPath = String(commanderPathBuffer);
-  const observerPath = String(observerPathBuffer);
-
-  const analysis = `
-    === MCP VISION ANALYSIS ===
-    Expected state: ${expectedState.toUpperCase()}
-    Commander screenshot: ${commanderPath}
-    Observer screenshot: ${observerPath}
-
-    Analysis Prompt for understand_image MCP:
-    "Compare these two screenshots from a Cyber-Physical Digital Twin dashboard.
-    Both should show Robot-Alpha with ${expectedState} state.
-    Confirm the color indicator matches (normal=green/teal, warning=yellow, emergency=red).
-    Report any visual discrepancies in robotic node positions or states."
-  `;
-
-  console.log('[MCP Vision] Analysis prepared');
-  console.log(analysis);
-
-  return { commanderPath, observerPath, analysis };
-}

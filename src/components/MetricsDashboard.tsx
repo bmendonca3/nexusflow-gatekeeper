@@ -211,11 +211,6 @@ export const MetricsDashboard: React.FC = () => {
           )}
         </span>
       </div>
-
-      {/* Vector Clock Debug */}
-      <div className="vector-clock-debug" style={{ fontSize: '10px', marginTop: '8px', color: '#666', fontFamily: 'monospace' }}>
-        Store Integration: Active
-      </div>
     </div>
   );
 };

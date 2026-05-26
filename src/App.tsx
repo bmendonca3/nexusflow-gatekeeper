@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useMemo } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -15,7 +15,6 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { useNexusStore, NodeState } from './store';
-import { useChaosConfig } from './chaosConfig';
 import { Shield, AlertTriangle, Activity, Zap } from 'lucide-react';
 import MetricsDashboard from './components/MetricsDashboard';
 import { logger } from './utils/logger';
@@ -105,7 +104,8 @@ function getAppChannel(): BroadcastChannel {
 export default function App() {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
-  const { nodes: storeNodes, setNodeState } = useNexusStore();
+  const { nodes: storeNodes, setNodeState, chaosConfig, setChaosConfig } = useNexusStore();
+  const flowNodeTypes = useMemo(() => nodeTypes, []);
 
   // Sync store with React Flow nodes
   useEffect(() => {
@@ -183,8 +183,14 @@ export default function App() {
     logger.info({ nodeId, state }, 'Initiating state change with ACK loop');
   };
 
-  const chaosConfig = useChaosConfig();
-  const [showChaosPanel, setShowChaosPanel] = React.useState(false);
+  const chaosEnabled = chaosConfig.packetLossRate > 0 || chaosConfig.minLatency > 0 || chaosConfig.maxLatency > 0;
+  const toggleChaos = () => {
+    if (chaosEnabled) {
+      setChaosConfig({ packetLossRate: 0, minLatency: 0, maxLatency: 0 });
+    } else {
+      setChaosConfig({ packetLossRate: 0.2, minLatency: 100, maxLatency: 500 });
+    }
+  };
 
   return (
     <div className="app-container">
@@ -195,32 +201,17 @@ export default function App() {
         </div>
         <div className="header-right">
           <button
-            className={`chaos-toggle ${chaosConfig.chaosEnabled ? 'active' : ''}`}
-            onClick={() => chaosConfig.setChaosEnabled(!chaosConfig.chaosEnabled)}
+            className={`chaos-toggle ${chaosEnabled ? 'active' : ''}`}
+            onClick={toggleChaos}
             title="Toggle Chaos Mode"
           >
             <Zap size={16} />
-            <span>Chaos {chaosConfig.chaosEnabled ? 'ON' : 'OFF'}</span>
+            <span>Chaos {chaosEnabled ? 'ON' : 'OFF'}</span>
           </button>
 
           <MetricsDashboard />
         </div>
       </div>
-
-      {showChaosPanel && (
-        <div className="chaos-panel">
-          <div className="chaos-panel-header">
-            <h3><Zap size={16} /> Chaos Configuration</h3>
-            <button className="chaos-panel-close" onClick={() => setShowChaosPanel(false)}>×</button>
-          </div>
-          <button
-            className="chaos-reset"
-            onClick={() => chaosConfig.reset()}
-          >
-            Reset to Defaults
-          </button>
-        </div>
-      )}
 
       <div className="controls" role="group" aria-label="Robot Control Panel">
         <button
@@ -248,7 +239,7 @@ export default function App() {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
-          nodeTypes={nodeTypes}
+          nodeTypes={flowNodeTypes}
           fitView
         >
           <Background />

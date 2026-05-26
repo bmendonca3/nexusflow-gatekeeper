@@ -80,6 +80,7 @@ interface NexusStore {
 const ACK_TIMEOUT_MS = 300;
 const MAX_RETRY_ATTEMPTS = 5;
 const CLEANUP_DELAY_MS = 5000;
+const MAX_APPLIED_MESSAGE_IDS = 500;
 
 // Client ID - generated once per browser context
 let _clientId: string | null = null;
@@ -361,18 +362,12 @@ export const useNexusStore = create<NexusStore>()(
           }
         });
 
-        // Clean up old applied IDs
-        let cleanedAppliedCount = 0;
-        appliedMessageIds.forEach((id) => {
-          // UUID v4 format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-          const timestampPart = id.substring(0, 8);
-          const timestamp = parseInt(timestampPart, 16) * 4294966.296; // Approximate conversion
-          if (now - timestamp < CLEANUP_DELAY_MS * 1000) {
-            newAppliedIds.add(id);
-          } else {
-            cleanedAppliedCount++;
-          }
-        });
+        // UUID v4 values do not encode creation time, so retain the most recent
+        // IDs by insertion order instead of deriving age from the identifier.
+        const appliedIds = Array.from(appliedMessageIds);
+        const retainedAppliedIds = appliedIds.slice(-MAX_APPLIED_MESSAGE_IDS);
+        retainedAppliedIds.forEach((id) => newAppliedIds.add(id));
+        const cleanedAppliedCount = appliedIds.length - retainedAppliedIds.length;
 
         if (cleanedCount > 0 || cleanedAppliedCount > 0) {
           logger.debug({ cleanedMessages: cleanedCount, cleanedApplied: cleanedAppliedCount }, 'Cleanup completed');

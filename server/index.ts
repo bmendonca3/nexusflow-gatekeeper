@@ -7,6 +7,9 @@
 
 import express from 'express';
 import { createServer } from 'http';
+import { loadavg } from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { Server, Socket } from 'socket.io';
 import pino from 'pino';
 import { v4 as uuidv4 } from 'uuid';
@@ -18,6 +21,9 @@ import { messageStore, QueuedMessage } from './messageStore.js';
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const NODE_ENV = process.env.NODE_ENV || 'development';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const STATIC_DIR = path.resolve(__dirname, '../dist');
 
 // Validate required secrets
 const NEXUS_SECRET = process.env.NEXUS_SECRET;
@@ -97,8 +103,14 @@ app.get('/metrics', (_, res) => {
     clients: clientList,
     uptime: process.uptime(),
     memoryUsage: process.memoryUsage(),
-    loadAvg: process.loadavg(),
+    loadAvg: loadavg(),
   });
+});
+
+// Serve built frontend assets when running the compiled server.
+app.use(express.static(STATIC_DIR));
+app.get('*', (_, res) => {
+  res.sendFile(path.join(STATIC_DIR, 'index.html'));
 });
 
 // ============================================
@@ -351,7 +363,7 @@ async function shutdown(signal: string) {
   logger.info({ signal }, 'Shutting down server...');
 
   // Close all client connections
-  for (const [socketId, client] of clients) {
+  for (const client of clients.values()) {
     client.socket.disconnect(true);
   }
   clients.clear();
